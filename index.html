@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://tdx.transportdata.tw; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>國道快充</title>
+<meta name="description" content="國道服務區快充站即時槍況">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="國道快充">
+<meta name="theme-color" content="#0E2A22">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <div class="top">
+    <div><h1>國道快充</h1><p id="stamp" aria-live="polite">讀取中…</p></div>
+    <button id="refresh" type="button" aria-label="更新槍況"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v4.5h-4.5"/></svg><span>更新</span></button>
+  </div>
+</header>
+<nav aria-label="篩選">
+  <div class="filters">
+    <div class="seg" data-k="road"><button data-v="">全部</button><button data-v="國1">國1</button><button data-v="國3">國3</button><button data-v="國5">國5</button><button data-v="國6">國6</button></div>
+    <div class="row">
+      <div class="seg" data-k="dir"><button data-v="">雙向</button><button data-v="S">南下</button><button data-v="N">北上</button></div>
+      <div class="seg" data-k="gun"><button data-v="">全部槍</button><button data-v="2">CCS2</button><button data-v="1">CCS1</button><button data-v="4">TPC</button></div>
+    </div>
+    <div class="seg" data-k="sort"><button data-v="">依里程</button><button data-v="near">離我最近</button></div>
+  </div>
+</nav>
+<div id="msg" role="status" hidden></div>
+<main id="list"></main>
+<footer>
+  <p><b>開車時請由乘客操作，或停妥後再查看。</b></p>
+  <p>槍況由中興電工、源點科技、Tesla 回報給交通部 TDX，約每 10 分鐘更新，以現場設備顯示為準。站點資料依高公局一覽表，查證日期 <span id="ver"></span>。</p>
+  <p>免費查詢每個網路每天 20 次，早上 8 點重新計算。</p>
+</footer>
+<div id="toast" role="status" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
