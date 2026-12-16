@@ -1,4 +1,5 @@
 'use strict';
+const VER = '3';   // 改版時與 sw.js 的快取名一起加一
 const API = 'https://tdx.transportdata.tw/api/basic/v1/EV/ConnectorLiveStatus/Freeway/ServiceArea?%24format=JSON';
 const GUN = {1: 'CCS1', 2: 'CCS2', 3: 'CHAdeMO', 4: 'TPC'}, ST = {1: '可充電', 2: '使用中', 3: '維護中', 0: '狀態不明'};
 const $ = s => document.querySelector(s);
@@ -140,7 +141,12 @@ function focusHash() { const k = location.hash.slice(1), s = S.find(x => x.key =
 addEventListener('hashchange', focusHash);
 
 (async () => {
+  $('#app').textContent = VER;
   try { const d = await (await fetch('stations.json')).json(); S = d.stations; $('#ver').textContent = d.verified; } catch { note = '站點清單讀取失敗，請重新開啟。'; }
   render(); focusHash(); if (opt.sort === 'near') locate(); await load(); focusHash();
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+  if ('serviceWorker' in navigator && isSecureContext) {     // 有新版時自動換上，不必手動關掉重開
+    const had = navigator.serviceWorker.controller; let done = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !done) { done = true; location.reload(); } });
+    navigator.serviceWorker.register('sw.js').then(reg => document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); })).catch(() => {});
+  }
 })();
