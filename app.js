@@ -21,11 +21,17 @@ const stat = g => ST[g.t] ? g.t : 0;
 const count = (gs, n) => gs.filter(g => stat(g) === n).length;
 const quotaDay = () => new Date().toISOString().slice(0, 10);     // TDX 額度在 UTC 0 點（台北 8 點）重置
 
+// 更新按鈕與標題下方進度條：busy 更新中、ok 完成、bad 失敗；完成與失敗停留兩秒再變回「更新」
+let bt; function button(state, text) {
+  const b = $('#refresh'); clearTimeout(bt); b.className = state; b.disabled = state === 'busy'; b.querySelector('span').textContent = text; $('#prog').hidden = state !== 'busy';
+  if (state === 'ok' || state === 'bad') bt = setTimeout(() => button('', '更新'), 2000);
+}
 async function load(force) {
   if (busy) return;
   const age = live ? Date.now() - live.at : Infinity;
-  if (age < 60e3) { if (force) toast('剛剛才更新過'); return; }
-  busy = true; $('#refresh').disabled = true; $('#refresh').classList.add('spin'); note = '';
+  if (age < 60e3) { if (force) { button('ok', '已是最新'); toast(`剛剛才查過，目前是 ${hm(new Date(live.src))} 的槍況。請 1 分鐘後再更新。`); } return; }
+  busy = true; note = ''; button('busy', '更新中…'); stamp();
+  const t0 = Date.now(), old = live; let ok = false, why = ''; $('#toast').hidden = $('#msg').hidden = true;
   const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 20e3);
   try {
     const r = await fetch(API, {signal: ctl.signal, cache: 'no-store'});
@@ -34,18 +40,31 @@ async function load(force) {
     const d = await r.json();
     if (!Array.isArray(d.LiveStatuses) || d.LiveStatuses.length < 50) throw new Error('資料不完整');
     live = {at: Date.now(), src: d.SrcUpdateTime, g: d.LiveStatuses.map(c => ({s: c.StationID, c: c.ConnectorID, k: c.ConnectorType, t: c.ConnectorStatus, u: c.LastUpdateTime}))};
-    store.set('live', live);
+    store.set('live', live); ok = true;
   } catch (e) {
-    note = e.message === 'quota' ? '這個網路今天的免費查詢次數已用完，早上 8 點後恢復。' : navigator.onLine === false ? '目前沒有網路。' : '暫時連不到官方資料，請稍後再按更新。';
+    note = why = e.message === 'quota' ? '這個網路今天的免費查詢次數已用完，早上 8 點後恢復。' : navigator.onLine === false ? '目前沒有網路。' : '暫時連不到官方資料，請稍後再按更新。';
     if (live) note += '下面是較早的槍況，請留意時間。';
     note += '急用請改看高公局 1968 或業者 App。';
-  } finally { clearTimeout(tm); busy = false; $('#refresh').disabled = false; $('#refresh').classList.remove('spin'); render(); }
+  } finally {
+    clearTimeout(tm); await new Promise(r => setTimeout(r, Math.max(0, 800 - (Date.now() - t0))));   // 太快完成時也讓人看得到有在更新
+    busy = false; button(ok ? 'ok' : 'bad', ok ? '已更新' : '沒有更新'); render();
+    if (force) toast(ok ? result(old) : '沒有更新：' + why);
+  }
+}
+function result(old) {
+  const t = hm(new Date(live.src)); if (!old) return `已更新，${t} 的槍況`;
+  if (old.src === live.src) return `已查詢，官方最新仍是 ${t} 的槍況（約 10 分鐘更新一次）`;
+  const was = new Map(old.g.map(g => [g.s + g.c, g.t])), n = live.g.filter(g => was.has(g.s + g.c) && was.get(g.s + g.c) !== g.t).length;
+  return `已更新到 ${t}，${n ? n + ' 支槍狀態有變' : '槍況沒有變化'}`;
 }
 
 // ---- 分享與導航 ----
 const pos = s => `${s.lat},${s.lng}`;
-const gmap = s => `https://www.google.com/maps/search/?api=1&query=${pos(s)}`;
-const links = s => ({google: `https://www.google.com/maps/dir/?api=1&destination=${pos(s)}&travelmode=driving`, apple: `https://maps.apple.com/?daddr=${pos(s)}&dirflg=d`,
+// 用地圖的地標編號指定目的地；只給座標時，地圖會當成一般地址，可能導到國道外的平面道路
+const gmap = s => `https://www.google.com/maps/search/?api=1&query=${pos(s)}&query_place_id=${s.gid}`;
+const iOS = navigator.userAgent.match(/ OS (\d+)_(\d+)/), oldiOS = iOS && +iOS[1] * 100 + +iOS[2] < 1804;   // Apple 的地標連結需 iOS 18.4 以上
+const links = s => ({google: `https://www.google.com/maps/dir/?api=1&destination=${pos(s)}&destination_place_id=${s.gid}&travelmode=driving`,
+  apple: oldiOS ? `https://maps.apple.com/?daddr=${s.apos}&dirflg=d` : `https://maps.apple.com/directions?destination=${s.apos}&destination-place-id=${s.aid}&mode=driving`,
   line: 'https://line.me/R/share?text=' + encodeURIComponent(shareText(s))});
 function shareText(s) {
   const gs = guns(s), t = live && new Date(live.src);
@@ -60,10 +79,11 @@ async function share(data) {
 // ---- 畫面 ----
 const hm = d => d.toLocaleTimeString('zh-TW', {hour: '2-digit', minute: '2-digit', hour12: false});
 const dist = s => { if (!me) return null; const r = Math.PI / 180, a = Math.sin((s.lat - me.lat) * r / 2) ** 2 + Math.cos(me.lat * r) * Math.cos(s.lat * r) * Math.sin((s.lng - me.lng) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(a)); };
-let tt; function toast(t) { const e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(tt); tt = setTimeout(() => e.hidden = true, 3200); }
+let tt; function toast(t) { const e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(tt); tt = setTimeout(() => e.hidden = true, 4500); }
 
 function stamp() {
-  const e = $('#stamp'); if (!live) { e.textContent = busy ? '讀取中…' : '尚無槍況資料'; return; }
+  const e = $('#stamp'); if (busy) { e.textContent = '正在讀取最新槍況…'; e.className = ''; return; }
+  if (!live) { e.textContent = '尚無槍況資料'; return; }
   const m = Math.max(0, Math.round((Date.now() - new Date(live.src)) / 60e3));
   e.textContent = `槍況 ${hm(new Date(live.src))}（${m < 1 ? '剛剛' : m < 60 ? m + ' 分鐘前' : m < 1440 ? Math.floor(m / 60) + ' 小時前' : Math.floor(m / 1440) + ' 天前'}）`;
   e.className = m > 20 ? 'old' : '';
