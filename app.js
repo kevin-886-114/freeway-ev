@@ -1,15 +1,39 @@
 'use strict';
-const VER = '3';   // 改版時與 sw.js 的快取名一起加一
+const VER = '4';   // 改版時與 sw.js 的快取名一起加一
 const API = 'https://tdx.transportdata.tw/api/basic/v1/EV/ConnectorLiveStatus/Freeway/ServiceArea?%24format=JSON';
-const GUN = {1: 'CCS1', 2: 'CCS2', 3: 'CHAdeMO', 4: 'TPC'}, ST = {1: '可充電', 2: '使用中', 3: '維護中', 0: '狀態不明'};
+// 業者停用公告由 notices.py 每半小時整理；直接讀 GitHub 上的檔案，不必等網頁重新發布
+const NEWS = ['https://raw.githubusercontent.com/kevin-886-114/freeway-ev/main/notices.json', 'notices.json'];
+const GUN = {1: 'CCS1', 2: 'CCS2', 3: 'CHAdeMO', 4: 'TPC'}, ST = {1: '可充電', 2: '使用中', 3: '維護中', 4: '公告暫停', 0: '狀態不明'};
 const $ = s => document.querySelector(s);
 const store = {get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }};
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
-let S = [], live = store.get('live', null), opt = {road: '', dir: '', gun: '', sort: '', ...store.get('opt', {})}, me = null, busy = false, note = '';
+let S = [], live = store.get('live', null), news = store.get('news', null), opt = {road: '', dir: '', gun: '', sort: '', ...store.get('opt', {})}, me = null, busy = false, note = '';
 const opened = new Set();
 
 // ---- 資料 ----
+// 業者公告：now 停用時段進行中、soon 七天內預告、open 沒說何時恢復。只有整站停用且寫明時段的才改槍況，其餘只提醒
+function notices(s) {
+  const t = Date.now();
+  return (news ? news.items : []).filter(n => n.key === s.key).map(n => ({...n, a: +new Date(n.start), b: n.end ? +new Date(n.end) : 0}))
+    .map(n => ({...n, when: n.a > t ? (n.a - t < 7 * 864e5 ? 'soon' : '') : !n.b ? 'open' : n.b > t ? 'now' : ''})).filter(n => n.when);
+}
+const halted = s => notices(s).find(n => n.when === 'now' && !n.part);
+function noticeText(n, s) {
+  const day = x => new Date(x).toLocaleDateString('zh-TW', {month: 'numeric', day: 'numeric'}), today = day(Date.now()), d = x => day(x) === today ? '今天' : day(x);
+  const what = n.part ? '部分設備暫停' : '暫停充電', why = n.why ? `（${n.why}）` : '';
+  if (n.when === 'open') return `業者 ${day(n.a)} 公告${what}${why}，還沒公告恢復` + (count(raw(s) || [], 2) ? '；但現在有車在充電，可能已經恢復' : '，出發前請先確認');
+  return `業者公告${d(n.a)} ${hm(new Date(n.a))}～${day(n.a) === day(n.b) ? '' : d(n.b) + ' '}${hm(new Date(n.b))} ${what}${why}`;
+}
+async function loadNews() {
+  for (const u of NEWS) try {
+    const r = await fetch(u, {cache: 'no-cache', signal: AbortSignal.timeout(8e3)}), d = r.ok && await r.json();
+    if (d && Array.isArray(d.items)) { news = d; store.set('news', d); return render(); }
+  } catch {}
+}
 function guns(s) {          // 回傳該站每支槍；沒有即時資料時回傳 null
+  const g = raw(s); return g && halted(s) ? g.map(x => x.t === 1 && !x.tesla ? {...x, t: 4} : x) : g;
+}
+function raw(s) {
   if (!live) return null;
   const a = live.g.filter(g => g.s === s.id).map(g => ({...g, code: s.op === 'iCharging' ? g.c.replace(/^.*-C/, '') : ''}));
   if (!s.tesla) return a.length ? a : null;
@@ -31,7 +55,7 @@ async function load(force) {
   if (busy) return;
   const age = live ? Date.now() - live.at : Infinity;
   if (age < 60e3) { if (force) { button('ok', '已是最新'); toast(`剛剛才查過，目前是 ${hm(new Date(live.src))} 的槍況。請 1 分鐘後再更新。`); } return; }
-  busy = true; note = ''; button('busy', '更新中…'); stamp();
+  busy = true; note = ''; button('busy', '更新中…'); stamp(); loadNews();
   const t0 = Date.now(), old = live; let ok = false, why = ''; $('#toast').hidden = $('#msg').hidden = true;
   const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 20e3);
   try {
@@ -61,16 +85,17 @@ function result(old) {
 
 // ---- 分享與導航 ----
 const pos = s => `${s.lat},${s.lng}`;
-// 用地圖的地標編號指定目的地；只給座標時，地圖會當成一般地址，可能導到國道外的平面道路
+// Google 用充電站的地標編號；Apple 用地標編號會停在服務區主建築前，改給充電樁座標，路線才會走到樁旁的車道（23 站逐一測過）
 const gmap = s => `https://www.google.com/maps/search/?api=1&query=${pos(s)}&query_place_id=${s.gid}`;
-const iOS = navigator.userAgent.match(/ OS (\d+)_(\d+)/), oldiOS = iOS && +iOS[1] * 100 + +iOS[2] < 1804;   // Apple 的地標連結需 iOS 18.4 以上
+const iOS = navigator.userAgent.match(/ OS (\d+)_(\d+)/), oldiOS = iOS && +iOS[1] * 100 + +iOS[2] < 1804;   // 新式路線連結需 iOS 18.4 以上
 const links = s => ({google: `https://www.google.com/maps/dir/?api=1&destination=${pos(s)}&destination_place_id=${s.gid}&travelmode=driving`,
-  apple: oldiOS ? `https://maps.apple.com/?daddr=${s.apos}&dirflg=d` : `https://maps.apple.com/directions?destination=${s.apos}&destination-place-id=${s.aid}&mode=driving`,
+  apple: oldiOS ? `https://maps.apple.com/?daddr=${s.apos}&dirflg=d` : `https://maps.apple.com/directions?destination=${s.apos}&mode=driving`,
   line: 'https://line.me/R/share?text=' + encodeURIComponent(shareText(s))});
 function shareText(s) {
   const gs = guns(s), t = live && new Date(live.src);
   const now = gs ? `${hm(t)} 可充電 ${count(gs, 1)}/${gs.length} 槍` + (count(gs, 3) ? `，維護中 ${count(gs, 3)} 槍` : '') : '';
-  return [`⚡ ${s.name}（${s.road} ${s.km}K）`, now, `地圖：${gmap(s)}`, `即時槍況：${location.origin}${location.pathname}#${s.key}`].filter(Boolean).join('\n');
+  const warn = notices(s).map(n => '⚠️ ' + noticeText(n, s));
+  return [`⚡ ${s.name}（${s.road} ${s.km}K）`, now, ...warn, `充電樁位置：${s.loc}`, `地圖：${gmap(s)}`, `即時槍況：${location.origin}${location.pathname}#${s.key}`].filter(Boolean).join('\n');
 }
 async function share(data) {
   if (!navigator.share) { try { await navigator.clipboard.writeText(data.url || data.text); toast('這個瀏覽器不支援分享選單，已複製連結'); } catch { toast('這個瀏覽器不支援分享'); } return; }
@@ -95,11 +120,12 @@ function card(s) {
   meta.append(el('span', 'road ' + s.road, `${s.road} ${s.km}K`), `・${s.op}・最高 ${s.kw} kW`); const km = dist(s); if (km != null) meta.append(`・直線 ${km < 10 ? km.toFixed(1) : Math.round(km)} 公里`); left.append(meta);
   const n = el('div', 'num');
   if (gs && gs.length) {
-    const f = count(gs, 1), b = count(gs, 2), x = count(gs, 3), u = count(gs, 0), dead = x === gs.length;
+    const f = count(gs, 1), b = count(gs, 2), x = count(gs, 3), h4 = count(gs, 4), u = count(gs, 0), dead = x + h4 === gs.length;
     n.className = 'num' + (dead ? ' dead' : f ? '' : ' zero'); n.append(el('b', '', f), el('span', '', ` / ${gs.length}`), el('small', '', `${opt.gun ? GUN[opt.gun] + ' ' : ''}可充電`));
     const bar = el('div', 'bar'); [...gs].sort((p, q) => (stat(p) || 9) - (stat(q) || 9)).forEach(g => bar.append(el('i', 's' + stat(g))));
-    h.append(left, n, bar, el('p', 'sum' + (dead ? ' dead' : ''), dead ? `全部 ${x} 槍維護中，請改去別站` : [f && `可充電 ${f}`, b && `使用中 ${b}`, x && `維護中 ${x}`, u && `不明 ${u}`].filter(Boolean).join('・')));
+    h.append(left, n, bar, el('p', 'sum' + (dead ? ' dead' : ''), (dead ? (h4 ? '目前全部暫停使用，請改去別站' : `全部 ${x} 槍維護中，請改去別站`) : [f && `可充電 ${f}`, b && `使用中 ${b}`, h4 && `公告暫停 ${h4}`, x && `維護中 ${x}`, u && `不明 ${u}`].filter(Boolean).join('・')) + (opt.gun && all.length > gs.length ? `｜全部槍型 ${count(all, 1)} / ${all.length}` : '')));
   } else { n.append(el('small', '', '無即時資料')); h.append(left, n); }
+  notices(s).forEach(n => h.append(el('p', 'warn', noticeText(n, s))));
   d.append(h);
   d.addEventListener('toggle', () => { if (d.open) { opened.add(s.key); if (!d.querySelector('.body')) d.append(body(s, all)); } else opened.delete(s.key); });
   if (d.open) d.append(body(s, all));
@@ -111,20 +137,23 @@ function body(s, all) {
   const bt = (t, f, c) => { const e = el('button', c, t); e.type = 'button'; e.onclick = f; return e; };
   a1.append(a('Google 地圖', L.google), a('Apple 地圖', L.apple), bt('送到 Tesla', () => share({url: gmap(s)}), 'wide'));
   a2.append(a('LINE', L.line), bt('其他 App', () => share({text: shareText(s)})));
-  b.append(el('p', 'lab', '導航到這裡'), a1, el('p', 'lab', '分享給朋友'), a2);
+  const w = el('p', 'where', '充電樁在 '); w.append(el('b', '', s.loc));     // 放最前面：晚上導航到了之後照著找
+  b.append(w, el('p', 'lab', '導航到這裡'), a1, el('p', 'lab', '分享給朋友'), a2);
   if (all) {
     b.append(el('p', 'lab', '每支槍的狀態')); const ul = el('ul');
     [...all].sort((p, q) => (p.tesla ? 1 : 0) - (q.tesla ? 1 : 0) || p.c.localeCompare(q.c)).forEach(g => { const li = el('li'); li.append(el('b', '', GUN[g.k] || '其他'), el('span', '', g.tesla ? 'Tesla 樁' : g.code ? `槍號 ${g.code}` : ''), el('i', `tag t${stat(g)}`, ST[stat(g)])); ul.append(li); });
     b.append(ul);
     const late = Math.round((new Date(live.src) - Math.max(...all.map(g => +new Date(g.u)))) / 60e3); if (late > 60) b.append(el('p', 'info', `注意：業者上次回報這一站是 ${Math.floor(late / 60)} 小時前。`));
   }
-  b.append(el('p', 'info', [`位置：${s.loc}`, s.big, s.adapter && '現場備有 TPC 轉接頭'].filter(Boolean).join('｜')));
+  if (halted(s)) b.append(el('p', 'info', '「公告暫停」是依業者公告的時段標示；業者回報的即時槍況不會反映這類停用。'));
+  const more = [s.big, s.adapter && '現場備有 TPC 轉接頭'].filter(Boolean).join('｜'); if (more) b.append(el('p', 'info', more));
   return b;
 }
 function render() {
   document.querySelectorAll('.seg').forEach(g => g.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === opt[g.dataset.k])));
   stamp(); const known = new Set(S.flatMap(s => [s.id, s.tesla])), extra = live ? new Set(live.g.map(g => g.s).filter(i => !known.has(i))).size : 0;
-  const m = [note, extra ? `官方資料多了 ${extra} 個站，清單還沒收錄。` : ''].filter(Boolean).join(' '); $('#msg').textContent = m; $('#msg').hidden = !m;
+  const stale = news && Date.now() - new Date(news.checked) > 3 * 864e5;
+  const m = [note, stale ? '業者停用公告已超過 3 天沒有更新，請改看業者 App。' : '', extra ? `官方資料多了 ${extra} 個站，清單還沒收錄。` : ''].filter(Boolean).join(' '); $('#msg').textContent = m; $('#msg').hidden = !m;
   const L = S.filter(s => (!opt.road || s.road === opt.road) && (!opt.dir || s.dir === 'B' || s.dir === opt.dir) && (!opt.gun || !guns(s) || guns(s).some(g => g.k === +opt.gun)));
   L.sort(opt.sort === 'near' && me ? (a, b) => dist(a) - dist(b) : (a, b) => a.road.localeCompare(b.road) || (opt.dir === 'N' ? b.km - a.km : a.km - b.km));
   const box = $('#list'); box.replaceChildren(...L.map(card)); if (!L.length) box.append(el('p', 'info', '沒有符合條件的站，請放寬篩選。'));

@@ -17,7 +17,6 @@
    "lat": 25.003784,
    "lng": 121.252464,
    "gid": "ChIJtd2boNohaDQRL_ij-0nZN6o",
-   "aid": "I49F6FC0A64956898",
    "apos": "25.003803,121.252351"
   },
   {
@@ -36,7 +35,6 @@
    "lat": 24.857004,
    "lng": 121.008565,
    "gid": "ChIJo6uqRrU2aDQRcDscK5hD5gA",
-   "aid": "IDAD6349886CB0E9C",
    "apos": "24.856986,121.008514"
   },
   {
@@ -55,7 +53,6 @@
    "lat": 24.862276,
    "lng": 121.012595,
    "gid": "ChIJKfeVxDUxaDQRmGhOYkVw-rg",
-   "aid": "I8713C30248940DBF",
    "apos": "24.862202,121.012543"
   },
   {
@@ -74,7 +71,6 @@
    "lat": 24.329341,
    "lng": 120.71095,
    "gid": "ChIJ3wue6icPaTQR1ZYGzr98dY8",
-   "aid": "IA0BE755AB6BA7134",
    "apos": "24.329361,120.710905"
   },
   {
@@ -93,7 +89,6 @@
    "lat": 24.327933,
    "lng": 120.715577,
    "gid": "ChIJeS3rUQAFaTQRsNJBqH3AkSI",
-   "aid": "IA2F36612AD811C4",
    "apos": "24.327882,120.715558"
   },
   {
@@ -112,7 +107,6 @@
    "lat": 23.788413,
    "lng": 120.478002,
    "gid": "ChIJD6epcwC1bjQRDf1Pg5pgAqc",
-   "aid": "I644DA0981102D22F",
    "apos": "23.788427,120.478021"
   },
   {
@@ -131,7 +125,6 @@
    "lat": 23.789286,
    "lng": 120.479016,
    "gid": "ChIJwy5MYgC1bjQRjPPRRezpw4E",
-   "aid": "IE6565B0A42F87EC6",
    "apos": "23.789223,120.47902"
   },
   {
@@ -150,7 +143,6 @@
    "lat": 23.340706,
    "lng": 120.311226,
    "gid": "ChIJ83z6FQCFbjQRhLSLLAMvkzI",
-   "aid": "I4B0EA3376E0F16F0",
    "apos": "23.340723,120.311281"
   },
   {
@@ -169,7 +161,6 @@
    "lat": 23.339018,
    "lng": 120.313008,
    "gid": "ChIJSZ8U6aaFbjQRf5u0_SIOXAY",
-   "aid": "IB1C11385C9175071",
    "apos": "23.339051,120.312988"
   },
   {
@@ -188,7 +179,6 @@
    "lat": 22.906319,
    "lng": 120.264809,
    "gid": "ChIJk0WjJgBzbjQRi8Y6gIV7264",
-   "aid": "IF6FEBBBDBC44A02C",
    "apos": "22.906333,120.264895"
   },
   {
@@ -207,7 +197,6 @@
    "lat": 22.906115,
    "lng": 120.266384,
    "gid": "ChIJUZndGWlzbjQR0dJPYRfuiuA",
-   "aid": "IEA5D3571D1E0B792",
    "apos": "22.906125,120.266381"
   },
   {
@@ -226,8 +215,7 @@
    "lat": 24.800217,
    "lng": 121.192421,
    "gid": "ChIJ-7Ux3b0-aDQRuVwnwLxXsGY",
-   "aid": "IADD7D50E2F28C58D",
-   "apos": "24.801276,121.192487"
+   "apos": "24.800259,121.192382"
   },
   {
    "key": "n3-xihu-s",
@@ -245,7 +233,6 @@
    "lat": 24.565535,
    "lng": 120.758788,
    "gid": "ChIJXwPazSmpaTQRazOHlcHsK70",
-   "aid": "IDA95BBB8E75CBB21",
    "apos": "24.565526,120.758802"
   },
   {
@@ -264,8 +251,7 @@
    "lat": 24.564849,
    "lng": 120.761104,
    "gid": "ChIJY5u2ASmpaTQRr9TWBJ9Ob18",
-   "aid": "I342D498C2C208E57",
-   "apos": "24.5650322,120.7607992"
+   "apos": "24.564848,120.761102"
   },
   {
    "key": "n3-qingshui",
@@ -283,7 +269,6 @@
    "lat": 24.281172,
    "lng": 120.60203,
    "gid": "ChIJI6JjF-wTaTQR0iundI45VE8",
-   "aid": "I4010006A0928A59A",
    "apos": "24.281149,120.602025"
   },
   {
@@ -302,7 +287,6 @@
    "lat": 23.899332,
    "lng": 120.710788,
    "gid": "ChIJ-2sSkSkzaTQRvIwKQX_kEd8",
-   "aid": "I256F9831A3E33BB7",
    "apos": "23.899427,120.710728"
   },
   {
@@ -321,7 +305,6 @@
    "lat": 23.609341,
    "lng": 120.546049,
    "gid": "ChIJVaU3GETHbjQR4BCh2gkclK8",
-   "aid": "IB038E43D803B9D0E",
    "apos": "23.609307,120.546041"
   },
   {
@@ -340,7 +323,6 @@
    "lat": 23.284591,
    "lng": 120.398684,
    "gid": "ChIJB5wPAGyPbjQRedxiMBb4BIU",
-   "aid": "IE556D6FB0C735C66",
    "apos": "23.284646,120.398543"
   },
   {
@@ -359,7 +341,6 @@
    "lat": 22.929642,
    "lng": 120.350057,
    "gid": "ChIJkUKoNwBtbjQRImvo-qiJ7aU",
-   "aid": "I67E94E1D48F2A4A",
    "apos": "22.929589,120.350062"
   },
   {
@@ -378,7 +359,6 @@
    "lat": 22.928777,
    "lng": 120.353018,
    "gid": "ChIJU9VJLgBtbjQREycP4Xhy5Lk",
-   "aid": "I94AD1C9667875B3A",
    "apos": "22.928752,120.353013"
   },
   {
@@ -397,7 +377,6 @@
    "lat": 25.00892,
    "lng": 121.644871,
    "gid": "ChIJMRXjyNhUXTQRhosmAIkknRw",
-   "aid": "I41C660ED1A404077",
    "apos": "25.008697,121.644967"
   },
   {
@@ -416,8 +395,7 @@
    "lat": 24.621554,
    "lng": 121.817085,
    "gid": "ChIJi0rYegDpZzQRp5VDVKGdv2M",
-   "aid": "IDF0F649B51CD4C5F",
-   "apos": "24.6213937,121.8157218"
+   "apos": "24.62162,121.817084"
   },
   {
    "key": "n6-dongcaotun",
@@ -435,7 +413,6 @@
    "lat": 24.004397,
    "lng": 120.734104,
    "gid": "ChIJIwis5D4laTQRTJ5Tx0DvOH0",
-   "aid": "IB56BFFB6584C034F",
    "apos": "24.004309,120.734241"
   }
  ]
