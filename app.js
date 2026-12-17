@@ -1,5 +1,5 @@
 'use strict';
-const VER = '4';   // 改版時與 sw.js 的快取名一起加一
+const VER = '5';   // 改版時與 sw.js 的快取名一起加一
 const API = 'https://tdx.transportdata.tw/api/basic/v1/EV/ConnectorLiveStatus/Freeway/ServiceArea?%24format=JSON';
 // 業者停用公告由 notices.py 每半小時整理；直接讀 GitHub 上的檔案，不必等網頁重新發布
 const NEWS = ['https://raw.githubusercontent.com/kevin-886-114/freeway-ev/main/notices.json', 'notices.json'];
@@ -127,11 +127,11 @@ function card(s) {
   } else { n.append(el('small', '', '無即時資料')); h.append(left, n); }
   notices(s).forEach(n => h.append(el('p', 'warn', noticeText(n, s))));
   d.append(h);
-  d.addEventListener('toggle', () => { if (d.open) { opened.add(s.key); if (!d.querySelector('.body')) d.append(body(s, all)); } else opened.delete(s.key); });
-  if (d.open) d.append(body(s, all));
+  d.addEventListener('toggle', () => { if (d.open) { opened.add(s.key); if (!d.querySelector('.body')) d.append(body(s, all, gs)); } else opened.delete(s.key); });
+  if (d.open) d.append(body(s, all, gs));
   return d;
 }
-function body(s, all) {
+function body(s, all, gs) {          // all 全部的槍、gs 符合槍型篩選的槍
   const b = el('div', 'body'), L = links(s), a1 = el('div', 'acts'), a2 = el('div', 'acts');
   const a = (t, u) => { const e = el('a', '', t); e.href = u; e.target = '_blank'; e.rel = 'noopener'; return e; };
   const bt = (t, f, c) => { const e = el('button', c, t); e.type = 'button'; e.onclick = f; return e; };
@@ -140,13 +140,13 @@ function body(s, all) {
   const w = el('p', 'where', '充電樁在 '); w.append(el('b', '', s.loc));     // 放最前面：晚上導航到了之後照著找
   b.append(w, el('p', 'lab', '導航到這裡'), a1, el('p', 'lab', '分享給朋友'), a2);
   if (all) {
-    b.append(el('p', 'lab', '每支槍的狀態')); const ul = el('ul');
-    [...all].sort((p, q) => (p.tesla ? 1 : 0) - (q.tesla ? 1 : 0) || p.c.localeCompare(q.c)).forEach(g => { const li = el('li'); li.append(el('b', '', GUN[g.k] || '其他'), el('span', '', g.tesla ? 'Tesla 樁' : g.code ? `槍號 ${g.code}` : ''), el('i', `tag t${stat(g)}`, ST[stat(g)])); ul.append(li); });
+    b.append(el('p', 'lab', opt.gun ? `每支 ${GUN[opt.gun]} 槍的狀態` : '每支槍的狀態')); const ul = el('ul');
+    [...gs].sort((p, q) => (p.tesla ? 1 : 0) - (q.tesla ? 1 : 0) || p.c.localeCompare(q.c)).forEach(g => { const li = el('li'); li.append(el('b', '', GUN[g.k] || '其他'), el('span', '', g.tesla ? 'Tesla 樁' : g.code ? `槍號 ${g.code}` : ''), el('i', `tag t${stat(g)}`, ST[stat(g)])); ul.append(li); });
     b.append(ul);
     const late = Math.round((new Date(live.src) - Math.max(...all.map(g => +new Date(g.u)))) / 60e3); if (late > 60) b.append(el('p', 'info', `注意：業者上次回報這一站是 ${Math.floor(late / 60)} 小時前。`));
   }
   if (halted(s)) b.append(el('p', 'info', '「公告暫停」是依業者公告的時段標示；業者回報的即時槍況不會反映這類停用。'));
-  const more = [s.big, s.adapter && '現場備有 TPC 轉接頭'].filter(Boolean).join('｜'); if (more) b.append(el('p', 'info', more));
+  const more = [s.big, s.adapter && opt.gun !== '2' && '現場備有 CCS1 轉 TPC 轉接頭'].filter(Boolean).join('｜'); if (more) b.append(el('p', 'info', more));
   return b;
 }
 function render() {
