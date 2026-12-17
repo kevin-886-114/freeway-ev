@@ -1,5 +1,5 @@
 {
- "checked": "2026-12-17T11:04+08:00",
+ "checked": "2026-12-17T11:14+08:00",
  "source": "https://www.findata.com.tw/iparking/news",
  "items": [
   {
@@ -34,5 +34,6 @@
    "why": "檢測作業",
    "posted": "2026-12-17T10:06+08:00"
   }
- ]
+ ],
+ "cleared": []
 }

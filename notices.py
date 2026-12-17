@@ -74,6 +74,11 @@ def build(rows, stations, now):
         if (z := (o['key'], o['start'], o['end'])) not in seen: seen.add(z); res.append(o)
     return res
 
+def cleared(rows, stations, now):
+    """最近 14 天公告恢復的站（Telegram 通知用）"""
+    P = [p for p in (read(x, stations) for x in rows) if p and p[0] == 'clear' and now - p[5] < dt.timedelta(days=14)]
+    return sorted(({'key': k, 'posted': p[5].isoformat(timespec='minutes')} for p in P for k in p[1]), key=lambda c: (c['posted'], c['key']))
+
 def main():
     stations = json.loads((HERE / 'stations.json').read_text(encoding='utf-8'))['stations']; now = dt.datetime.now(TPE); f = HERE / 'notices.json'
     if '--list' in sys.argv:
@@ -86,9 +91,9 @@ def main():
         rows = fetch()
         if sum(bool(read(x, stations)) for x in rows) < 5: raise ValueError('公告數量異常')
     except Exception as e: print('::warning::公告讀取失敗，保留前一版：', e); return 0      # App 會依 checked 提醒資料過舊
-    items = build(rows, stations, now)
-    if items == old.get('items') and now - dt.datetime.fromisoformat(old['checked']) < dt.timedelta(hours=20): print('公告沒有變化'); return 0
-    f.write_text(json.dumps({'checked': now.isoformat(timespec='minutes'), 'source': 'https://www.findata.com.tw/iparking/news', 'items': items}, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+    items, back = build(rows, stations, now), cleared(rows, stations, now)
+    if (items, back) == (old.get('items'), old.get('cleared')) and now - dt.datetime.fromisoformat(old['checked']) < dt.timedelta(hours=20): print('公告沒有變化'); return 0
+    f.write_text(json.dumps({'checked': now.isoformat(timespec='minutes'), 'source': 'https://www.findata.com.tw/iparking/news', 'items': items, 'cleared': back}, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
     print(f'已更新：{len(items)} 筆'); return 0
 
 if __name__ == '__main__': sys.stdout.reconfigure(encoding='utf-8'); sys.exit(main())
