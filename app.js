@@ -1,6 +1,6 @@
 'use strict';
 const VER = '6';   // 改版時與 sw.js 的快取名一起加一
-const CLOUD = '';   // 自己的雲端（worker/）：每 10 分鐘記錄的槍況、使用時間與停用公告；讀不到或太舊時改直接查 TDX
+const CLOUD = 'https://freeway-ev.kevindennttom.workers.dev/';   // 自己的雲端（worker/）：每 10 分鐘記錄的槍況、使用時間與停用公告；讀不到或太舊時改直接查 TDX
 const API = 'https://tdx.transportdata.tw/api/basic/v1/EV/ConnectorLiveStatus/Freeway/ServiceArea?%24format=JSON';
 const GUN = {1: 'CCS1', 2: 'CCS2', 3: 'CHAdeMO', 4: 'TPC'}, ST = {1: '可充電', 2: '使用中', 3: '維護中', 4: '公告暫停', 0: '狀態不明'};
 const $ = s => document.querySelector(s);
