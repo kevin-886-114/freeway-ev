@@ -1,5 +1,5 @@
 'use strict';
-const VER = '6';   // 改版時與 sw.js 的快取名一起加一
+const VER = '7';   // 改版時與 sw.js 的快取名一起加一
 const CLOUD = 'https://freeway-ev.kevindennttom.workers.dev/';   // 自己的雲端（worker/）：每 10 分鐘記錄的槍況、使用時間與停用公告；讀不到或太舊時改直接查 TDX
 const API = 'https://tdx.transportdata.tw/api/basic/v1/EV/ConnectorLiveStatus/Freeway/ServiceArea?%24format=JSON';
 const GUN = {1: 'CCS1', 2: 'CCS2', 3: 'CHAdeMO', 4: 'TPC'}, ST = {1: '可充電', 2: '使用中', 3: '維護中', 4: '公告暫停', 0: '狀態不明'};
@@ -48,7 +48,7 @@ function guns(s) {          // 回傳該站每支槍；沒有即時資料時回�
 }
 function raw(s) {
   if (!live) return null;
-  const a = live.g.filter(g => g.s === s.id).map(g => ({...g, code: s.op === 'iCharging' ? g.c.replace(/^.*-C/, '') : ''}));
+  const a = live.g.filter(g => g.s === s.id).map(g => ({...g, code: g.c.replace(/^.*-C/, '')}));
   if (!s.tesla) return a.length ? a : null;
   // iCharging 也列了同一批 Tesla 樁（槍號倒數第二碼為英文字母），但狀態不會更新，改用 Tesla 自己回報的
   const t = live.g.filter(g => g.s === s.tesla).map(g => ({...g, code: '', tesla: true}));
@@ -154,8 +154,11 @@ function body(s, all, gs) {          // all 全部的槍、gs 符合槍型篩選
   b.append(w, el('p', 'lab', '導航到這裡'), a1, el('p', 'lab', '分享給朋友'), a2);
   if (all) {
     b.append(el('p', 'lab', opt.gun ? `每支 ${GUN[opt.gun]} 槍的狀態` : '每支槍的狀態')); const ul = el('ul'); let timed = false;
-    [...gs].sort((p, q) => (p.tesla ? 1 : 0) - (q.tesla ? 1 : 0) || p.c.localeCompare(q.c)).forEach(g => { const li = el('li'); li.append(el('b', '', GUN[g.k] || '其他'), el('span', '', g.tesla ? 'Tesla 樁' : g.code ? `槍號 ${g.code}` : ''), el('i', `tag t${stat(g)}`, ST[stat(g)])); const w = used(g); if (w) { timed = true; li.append(el('small', '', `已使用${w}`)); } ul.append(li); });
-    b.append(ul); if (timed) b.append(el('p', 'info', '使用時間是每 10 分鐘記錄一次推算的：充飽還沒拔槍也算在內；前後兩台車接得很近時，會連在一起算。'));
+    [...gs].sort((p, q) => (p.tesla ? 1 : 0) - (q.tesla ? 1 : 0) || p.c.localeCompare(q.c)).forEach(g => { const li = el('li'); li.append(el('b', '', GUN[g.k] || '其他'), el('span', '', g.tesla ? 'Tesla 樁（無槍號）' : `${s.op === 'iCharging' ? '槍號' : '編號'} ${g.code}`), el('i', `tag t${stat(g)}`, ST[stat(g)])); const w = used(g); if (w) { timed = true; li.append(el('small', '', `已使用${w}`)); } ul.append(li); });
+    b.append(ul);
+    if (gs.some(g => g.tesla)) b.append(el('p', 'info', 'Tesla 沒有提供槍號，所以分不出是現場的哪一支。'));
+    if (s.op === 'EVOASIS') b.append(el('p', 'info', '編號是 EVOASIS 報給交通部的，不一定和現場樁上的標示相同。'));
+    if (timed) b.append(el('p', 'info', '使用時間是每 10 分鐘記錄一次推算的：充飽還沒拔槍也算在內；前後兩台車接得很近時，會連在一起算。'));
     const late = Math.round((new Date(live.src) - Math.max(...all.map(g => +new Date(g.u)))) / 60e3); if (late > 60) b.append(el('p', 'info', `注意：業者上次回報這一站是 ${Math.floor(late / 60)} 小時前。`));
   }
   if (halted(s)) b.append(el('p', 'info', '「公告暫停」是依業者公告的時段標示；業者回報的即時槍況不會反映這類停用。'));
