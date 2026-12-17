@@ -1,8 +1,7 @@
 'use strict';
-const VER = '5';   // 改版時與 sw.js 的快取名一起加一
+const VER = '6';   // 改版時與 sw.js 的快取名一起加一
+const CLOUD = '';   // 自己的雲端（worker/）：每 10 分鐘記錄的槍況、使用時間與停用公告；讀不到或太舊時改直接查 TDX
 const API = 'https://tdx.transportdata.tw/api/basic/v1/EV/ConnectorLiveStatus/Freeway/ServiceArea?%24format=JSON';
-// 業者停用公告由 notices.py 每半小時整理；直接讀 GitHub 上的檔案，不必等網頁重新發布
-const NEWS = ['https://raw.githubusercontent.com/kevin-886-114/freeway-ev/main/notices.json', 'notices.json'];
 const GUN = {1: 'CCS1', 2: 'CCS2', 3: 'CHAdeMO', 4: 'TPC'}, ST = {1: '可充電', 2: '使用中', 3: '維護中', 4: '公告暫停', 0: '狀態不明'};
 const $ = s => document.querySelector(s);
 const store = {get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }};
@@ -24,11 +23,25 @@ function noticeText(n, s) {
   if (n.when === 'open') return `業者 ${day(n.a)} 公告${what}${why}，還沒公告恢復` + (count(raw(s) || [], 2) ? '；但現在有車在充電，可能已經恢復' : '，出發前請先確認');
   return `業者公告${d(n.a)} ${hm(new Date(n.a))}～${day(n.a) === day(n.b) ? '' : d(n.b) + ' '}${hm(new Date(n.b))} ${what}${why}`;
 }
-async function loadNews() {
-  for (const u of NEWS) try {
-    const r = await fetch(u, {cache: 'no-cache', signal: AbortSignal.timeout(8e3)}), d = r.ok && await r.json();
-    if (d && Array.isArray(d.items)) { news = d; store.set('news', d); return render(); }
-  } catch {}
+// 這支槍用了多久：雲端每 10 分鐘看一次，所以是大約值；m 表示開始記錄時就在用了，只知道「至少」
+function used(g) {
+  if (stat(g) !== 2 || !g.f) return '';
+  const m = Math.round((new Date(live.src) - g.f) / 60e3), r = Math.round(m / 5) * 5, t = r < 60 ? `${r} 分鐘` : `${Math.floor(r / 60)} 小時${r % 60 ? ` ${r % 60} 分` : ''}`;
+  return g.m ? (m < 10 ? '' : `至少 ${t}`) : m < 10 ? '不到 10 分鐘' : `約 ${t}`;
+}
+async function cloud(signal) {     // 讀雲端整理好的資料；失敗回傳 null
+  try {
+    const r = await fetch(CLOUD, {signal, cache: 'no-cache'}), d = r.ok && await r.json(); if (!d) return null;
+    if (d.notices && Array.isArray(d.notices.items)) { news = d.notices; store.set('news', news); }
+    return d.src && Array.isArray(d.g) && d.g.length >= 50 ? d : null;
+  } catch { return null; }
+}
+async function direct(signal) {    // 直接向 TDX 查（每個網路每天 20 次）
+  const r = await fetch(API, {signal, cache: 'no-store'});
+  if (r.status === 429) throw new Error('quota');
+  if (!r.ok) throw new Error('http ' + r.status);
+  const d = await r.json(); if (!Array.isArray(d.LiveStatuses) || d.LiveStatuses.length < 50) throw new Error('資料不完整');
+  return {src: d.SrcUpdateTime, g: d.LiveStatuses.map(c => ({s: c.StationID, c: c.ConnectorID, k: c.ConnectorType, t: c.ConnectorStatus, u: c.LastUpdateTime}))};
 }
 function guns(s) {          // 回傳該站每支槍；沒有即時資料時回傳 null
   const g = raw(s); return g && halted(s) ? g.map(x => x.t === 1 && !x.tesla ? {...x, t: 4} : x) : g;
@@ -55,16 +68,16 @@ async function load(force) {
   if (busy) return;
   const age = live ? Date.now() - live.at : Infinity;
   if (age < 60e3) { if (force) { button('ok', '已是最新'); toast(`剛剛才查過，目前是 ${hm(new Date(live.src))} 的槍況。請 1 分鐘後再更新。`); } return; }
-  busy = true; note = ''; button('busy', '更新中…'); stamp(); loadNews();
+  busy = true; note = ''; button('busy', '更新中…'); stamp();
   const t0 = Date.now(), old = live; let ok = false, why = ''; $('#toast').hidden = $('#msg').hidden = true;
   const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 20e3);
   try {
-    const r = await fetch(API, {signal: ctl.signal, cache: 'no-store'});
-    if (r.status === 429) throw new Error('quota');
-    if (!r.ok) throw new Error('http ' + r.status);
-    const d = await r.json();
-    if (!Array.isArray(d.LiveStatuses) || d.LiveStatuses.length < 50) throw new Error('資料不完整');
-    live = {at: Date.now(), src: d.SrcUpdateTime, g: d.LiveStatuses.map(c => ({s: c.StationID, c: c.ConnectorID, k: c.ConnectorType, t: c.ConnectorStatus, u: c.LastUpdateTime}))};
+    const c = await cloud(AbortSignal.timeout(8e3)); let d = c;
+    if (!c || Date.now() - new Date(c.src) > 25 * 60e3) try {      // 雲端讀不到或太舊：直接查，使用時間沿用狀態沒變的槍
+      d = await direct(ctl.signal); const was = new Map((c ? c.g : []).map(g => [g.s + g.c, g]));
+      d.g = d.g.map(g => { const w = was.get(g.s + g.c); return w && w.t === g.t ? {...g, f: w.f, m: w.m} : g; });
+    } catch (e) { if (!c) throw e; d = c; }
+    live = {at: Date.now(), src: d.src, g: d.g};
     store.set('live', live); ok = true;
   } catch (e) {
     note = why = e.message === 'quota' ? '這個網路今天的免費查詢次數已用完，早上 8 點後恢復。' : navigator.onLine === false ? '目前沒有網路。' : '暫時連不到官方資料，請稍後再按更新。';
@@ -140,9 +153,9 @@ function body(s, all, gs) {          // all 全部的槍、gs 符合槍型篩選
   const w = el('p', 'where', '充電樁在 '); w.append(el('b', '', s.loc));     // 放最前面：晚上導航到了之後照著找
   b.append(w, el('p', 'lab', '導航到這裡'), a1, el('p', 'lab', '分享給朋友'), a2);
   if (all) {
-    b.append(el('p', 'lab', opt.gun ? `每支 ${GUN[opt.gun]} 槍的狀態` : '每支槍的狀態')); const ul = el('ul');
-    [...gs].sort((p, q) => (p.tesla ? 1 : 0) - (q.tesla ? 1 : 0) || p.c.localeCompare(q.c)).forEach(g => { const li = el('li'); li.append(el('b', '', GUN[g.k] || '其他'), el('span', '', g.tesla ? 'Tesla 樁' : g.code ? `槍號 ${g.code}` : ''), el('i', `tag t${stat(g)}`, ST[stat(g)])); ul.append(li); });
-    b.append(ul);
+    b.append(el('p', 'lab', opt.gun ? `每支 ${GUN[opt.gun]} 槍的狀態` : '每支槍的狀態')); const ul = el('ul'); let timed = false;
+    [...gs].sort((p, q) => (p.tesla ? 1 : 0) - (q.tesla ? 1 : 0) || p.c.localeCompare(q.c)).forEach(g => { const li = el('li'); li.append(el('b', '', GUN[g.k] || '其他'), el('span', '', g.tesla ? 'Tesla 樁' : g.code ? `槍號 ${g.code}` : ''), el('i', `tag t${stat(g)}`, ST[stat(g)])); const w = used(g); if (w) { timed = true; li.append(el('small', '', `已使用${w}`)); } ul.append(li); });
+    b.append(ul); if (timed) b.append(el('p', 'info', '使用時間是每 10 分鐘記錄一次推算的：充飽還沒拔槍也算在內；前後兩台車接得很近時，會連在一起算。'));
     const late = Math.round((new Date(live.src) - Math.max(...all.map(g => +new Date(g.u)))) / 60e3); if (late > 60) b.append(el('p', 'info', `注意：業者上次回報這一站是 ${Math.floor(late / 60)} 小時前。`));
   }
   if (halted(s)) b.append(el('p', 'info', '「公告暫停」是依業者公告的時段標示；業者回報的即時槍況不會反映這類停用。'));
